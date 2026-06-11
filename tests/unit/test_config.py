@@ -12,6 +12,7 @@ def test_config_from_env_overrides(monkeypatch):
     cfg = load_config({"api_key": "sk-test"})
     assert cfg.model == "claude-opus-4-8"
 
-def test_config_api_key_required():
+def test_config_api_key_required(monkeypatch):
+    monkeypatch.delenv("CODEFORGE_API_KEY", raising=False)
     with pytest.raises(ValueError, match="ANTHROPIC_API_KEY"):
         load_config({})
