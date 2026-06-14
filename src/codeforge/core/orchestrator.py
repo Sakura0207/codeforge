@@ -29,6 +29,7 @@ class PhaseResult:
     response: str = ""
     trace: dict | None = None
     error: str = ""
+    history: list[dict] = field(default_factory=list)
 
 
 class Orchestrator:
@@ -41,8 +42,10 @@ class Orchestrator:
     def register_hook(self, phase: Phase, handler: callable) -> None:
         self._hooks[phase].append(handler)
 
-    async def handle(self, user_query: str) -> PhaseResult:
+    async def handle(self, user_query: str, history: list[dict] | None = None) -> PhaseResult:
         result = PhaseResult(user_query=user_query)
+        if history:
+            result.history = history
 
         for phase in Phase:
             self.logger.info("Phase %s: %s", phase.value, phase.name)
