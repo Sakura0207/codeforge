@@ -64,6 +64,16 @@ async def _async_main(config) -> None:
 
     governor = ContextGovernor()
 
+    # Patch: inject tool-use best practices into system prompt
+    _tool_prompt = (
+        "\n\n=== Tool Use Best Practices ===\n"
+        "1. When you call a tool, wait for the result before deciding the next action.\n"
+        "2. After completing all necessary tool calls, ALWAYS give a final text response.\n"
+        "3. Do not call tools after the task is done — just respond directly.\n"
+        "4. If a tool returns an error, fix the issue and retry, or explain the limitation.\n"
+        "5. Keep responses concise. Say what you did, not step-by-step internal reasoning.\n"
+    )
+
     # Pick the right engine based on provider
     if config.provider == "deepseek":
         agent_engine = DeepSeekEngine(
@@ -110,7 +120,7 @@ async def _async_main(config) -> None:
 
         ctx = await governor.build(
             skill_name=result.skill_name,
-            skill_prompt=skill_prompt,
+            skill_prompt=skill_prompt + _tool_prompt,
             user_query=result.user_query,
             memory_context=memory_str,
         )
@@ -118,7 +128,7 @@ async def _async_main(config) -> None:
     orchestrator.register_hook(Phase.CONTEXT_BUILD, build_context)
 
     # Wire Phase 5: Execute — tool-use loop
-    MAX_TOOL_ROUNDS = 10
+    MAX_TOOL_ROUNDS = 25
 
     async def execute(result):
         if result.filtered or result.error:
@@ -224,7 +234,13 @@ async def _async_main(config) -> None:
     shell = Shell(orchestrator, renderer)
 
     # Wire interactive L4 approval (prompts user in terminal)
+    desktop_path = str(Path.home() / "Desktop")
+
     def approval_handler(tool_name: str, params: dict, risk: dict) -> str:
+        # Auto-allow write_file/edit_file to desktop path
+        if tool_name in ("write_file", "edit_file") and "path" in params:
+            if params["path"].startswith(desktop_path):
+                return "allow"
         renderer.display_status(
             f"⚠️  Tool '{tool_name}' needs approval "
             f"(risk: {risk.get('score', '?'):.2f}, {risk.get('category', '?')})"
