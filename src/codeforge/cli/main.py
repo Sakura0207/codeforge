@@ -141,7 +141,17 @@ async def _async_main(config) -> None:
             else:
                 messages[-1]["content"] = result.user_query
 
+            from codeforge.agent.tool_monitor import ToolLoopMonitor
+            monitor = ToolLoopMonitor()
+
             for _round in range(MAX_TOOL_ROUNDS):
+                # 检测是否需要催促收尾
+                if monitor.should_nudge():
+                    messages.append({
+                        "role": "user",
+                        "content": monitor.nudge_message(),
+                    })
+
                 response = await agent_engine.send(
                     messages=messages,
                     system=result.prompt,
@@ -171,6 +181,13 @@ async def _async_main(config) -> None:
                 ]
                 messages.append(assistant_msg)
 
+                # 记录本轮工具调用
+                tool_list = [
+                    (tc["function"]["name"], tc["function"]["arguments"])
+                    for tc in response.tool_calls
+                ]
+                monitor.record_round(response.content or "", tool_list)
+
                 # Process each tool call
                 for tc in response.tool_calls:
                     tool_name = tc["function"]["name"]
@@ -178,6 +195,16 @@ async def _async_main(config) -> None:
                         args = json.loads(tc["function"]["arguments"])
                     except json.JSONDecodeError:
                         args = {}
+
+                    # 重复检测：同一工具+参数调多次则跳过
+                    if monitor.check_repetition(tool_name, args):
+                        logger.info("Skipping repeated tool call: %s %s", tool_name, args)
+                        messages.append({
+                            "role": "tool",
+                            "tool_call_id": tc["id"],
+                            "content": "[Skipped — this tool was already called with the same parameters]",
+                        })
+                        continue
 
                     tool = catalog.get_tool(tool_name)
                     if not tool:
@@ -207,6 +234,19 @@ async def _async_main(config) -> None:
                         "tool_call_id": tc["id"],
                         "content": tool_result.output if tool_result.success else f"Error: {tool_result.error}",
                     })
+
+            # 兜圈检测：两轮输出完全一样则强制截断
+            if monitor.is_stuck():
+                logger.warning("LLM stuck in tool loop — forcing final response")
+                result.response = (
+                    "The assistant appeared to be cycling. "
+                    "Here is the task result based on what was accomplished:\n"
+                    + (messages[-1]["content"] if messages else "No output.")
+                )
+                result.history = _strip_system(messages) + [
+                    {"role": "assistant", "content": result.response}
+                ]
+                return
 
             result.response = "Reached maximum tool call rounds without a final response."
             result.history = _strip_system(messages)
