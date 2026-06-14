@@ -31,3 +31,17 @@ async def test_orchestrator_hooks_execute_in_order():
     orch.register_hook(Phase.PRE_FILTER, hook2)
     await orch.handle("test")
     assert order == [1, 2]
+
+
+class TestOrchestratorHistory:
+    @pytest.mark.asyncio
+    async def test_handle_accepts_history(self):
+        orch = Orchestrator()
+        result = await orch.handle("hello", history=[{"role": "user", "content": "prev"}])
+        assert result.history == [{"role": "user", "content": "prev"}]
+
+    @pytest.mark.asyncio
+    async def test_handle_default_history_empty(self):
+        orch = Orchestrator()
+        result = await orch.handle("hello")
+        assert result.history == []
