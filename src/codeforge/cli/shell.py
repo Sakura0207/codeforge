@@ -19,6 +19,7 @@ class Shell:
         self._orchestrator = orchestrator
         self._renderer = renderer
         self._commands = CommandRegistry(self)
+        self._history: list[dict] = []
         self._running = False
         try:
             self._session = PromptSession(
@@ -49,7 +50,8 @@ class Shell:
                     break
                 continue
 
-            result = await self._orchestrator.handle(text)
+            result = await self._orchestrator.handle(text, history=self._history)
+            self._history = result.history
             self._renderer.display(result)
 
     def stop(self) -> None:
