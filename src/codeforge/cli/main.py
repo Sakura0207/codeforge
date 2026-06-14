@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sys
+from pathlib import Path
 
 from codeforge.core.config import load_config
 from codeforge.core.kernel import Kernel
@@ -12,6 +13,7 @@ from codeforge.cli.renderer import Renderer
 from codeforge.router.catalog import Catalog
 from codeforge.router.intent import IntentEngine
 from codeforge.router.skills.code_review import CodeReviewSkill
+from codeforge.router.skills.code_generator import CodeGeneratorSkill
 from codeforge.router.skills.debug import DebugSkill
 from codeforge.router.skills.refactor import RefactorSkill
 from codeforge.router.atomic_tools.file_ops import ReadFileTool, WriteFileTool, EditFileTool
@@ -54,6 +56,8 @@ async def _async_main(config) -> None:
     catalog.register_skill(CodeReviewSkill())
     catalog.register_skill(DebugSkill())
     catalog.register_skill(RefactorSkill())
+    desktop = str(Path.home() / "Desktop")
+    catalog.register_skill(CodeGeneratorSkill(desktop_path=desktop))
     intent_engine = IntentEngine(catalog)
     memory_keeper = MemoryKeeper(data_dir=config.data_dir)
     security_guard = SecurityGuard()
